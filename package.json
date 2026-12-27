@@ -1,0 +1,16 @@
+{
+  "name": "ai-content-code-analyzer",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "concurrently --names \"API,WEB\" --prefix-colors \"magenta,green\" \"cd backend && .\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --reload --port 8000\" \"cd frontend && npm.cmd run dev -- --host 127.0.0.1 --port 5173\"",
+    "full": "concurrently --names \"API,WEB\" --prefix-colors \"magenta,green\" \"cd backend && .\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --reload --port 8000\" \"cd frontend && npm.cmd run dev -- --host 127.0.0.1 --port 5173 --open\"",
+    "backend": "cd backend && .\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --reload --port 8000",
+    "frontend": "cd frontend && npm.cmd run dev -- --host 127.0.0.1 --port 5173",
+    "build": "cd frontend && npm.cmd run build",
+    "test": "cd backend && .\\.venv\\Scripts\\python.exe -m pytest"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1"
+  }
+}

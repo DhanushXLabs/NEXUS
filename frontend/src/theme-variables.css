@@ -1,0 +1,83 @@
+:root {
+  /* Dynamic Light Theme Colors */
+  --bg-app: #f4f7fb;
+  --bg-sidebar: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-card-subtle: #f1f5f9;
+  
+  --border-color: #e2e8f0;
+  --border-hover: #cbd5e1;
+
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+  --text-accent: #6366f1;
+
+  /* Accent Colors */
+  --primary-brand: #7c3aed;
+  --active-nav-bg: #dbe2fe;
+  --active-nav-text: #4338ca;
+
+  /* Metric Cards (Pastel Palette from Image) */
+  --card-blue-bg: #b8d9fc;
+  --card-blue-text: #1e3a8a;
+  --card-teal-bg: #9fe7d7;
+  --card-teal-text: #064e3b;
+  --card-orange-bg: #fec995;
+  --card-orange-text: #7c2d12;
+  --card-pink-bg: #f7a6d9;
+  --card-pink-text: #831843;
+
+  /* Promo Banner Gradient */
+  --promo-bg-start: #e0e7ff;
+  --promo-bg-end: #eff6ff;
+  --promo-text: #1e1b4b;
+}
+
+/* Dark Theme Overrides */
+html.dark {
+  --bg-app: #090d16;
+  --bg-sidebar: #0f172a;
+  --bg-card: #1e293b;
+  --bg-card-subtle: #334155;
+
+  --border-color: #1e293b;
+  --border-hover: #475569;
+
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --text-accent: #a5b4fc;
+
+  --primary-brand: #8b5cf6;
+  --active-nav-bg: #2e1065;
+  --active-nav-text: #c084fc;
+
+  --card-blue-bg: #1d4ed8;
+  --card-blue-text: #ffffff;
+  --card-teal-bg: #0f766e;
+  --card-teal-text: #ffffff;
+  --card-orange-bg: #c2410c;
+  --card-orange-text: #ffffff;
+  --card-pink-bg: #be185d;
+  --card-pink-text: #ffffff;
+
+  --promo-bg-start: #1e1b4b;
+  --promo-bg-end: #312e81;
+  --promo-text: #e0e7ff;
+}
+
+/* Smooth Element Transitions */
+body, nav, div, button, input {
+  transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+              color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+              border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* View Transition API Circular Expand Animation */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 999; }
