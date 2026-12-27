@@ -3,7 +3,13 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     APP_NAME: str = "AI Content & Code Analyzer API"
-    DEBUG: bool = True
+    DEBUG: bool = False
+
+    # Comma-separated extra allowed origins, or "*" to allow any origin.
+    # Local dev origins are always allowed.
+    CORS_ORIGINS: str = ""
+    # Serve frontend/dist from FastAPI (single-host deployment).
+    SERVE_FRONTEND: bool = True
 
     MONGODB_URI: str
     MONGODB_DB_NAME: str = "ai_content_analyzer"
