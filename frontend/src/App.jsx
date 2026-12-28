@@ -4255,7 +4255,7 @@ function HistoryWithUpload({ onNavigate, setSharedAnalysis, setSharedContent } =
       </div>
 
       {/* Bordered Tab Switcher */}
-      <div className={`inline-flex items-center gap-1.5 p-1 rounded-xl border shadow-inner ${
+      <div className={`inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl border shadow-inner max-w-full ${
         dark ? 'border-slate-800 bg-slate-950/70' : 'border-slate-200 bg-slate-100/90'
       }`}>
         <motion.button
@@ -4322,9 +4322,9 @@ function HistoryWithUpload({ onNavigate, setSharedAnalysis, setSharedContent } =
         </div>
       )}
 
-      <div className="grid lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {historyTab === 'upload' ? (
-          <div className={`lg:col-span-12 rounded-2xl border p-5 sm:p-8 text-center space-y-4 ${
+          <div className={`lg:col-span-12 min-w-0 rounded-2xl border p-5 sm:p-8 text-center space-y-4 ${
             dark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
           }`}>
             <div className={`border-2 border-dashed rounded-2xl p-6 sm:p-10 space-y-3 ${
@@ -4412,19 +4412,19 @@ function HistoryWithUpload({ onNavigate, setSharedAnalysis, setSharedContent } =
             </button>
           </div>
         ) : (
-          <div className={`lg:col-span-12 rounded-2xl border p-5 space-y-4 ${
+          <div className={`lg:col-span-12 min-w-0 rounded-2xl border p-5 space-y-4 ${
             dark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
           }`}>
-            <div className="flex justify-between items-center border-b pb-3" style={{ borderColor: dark ? 'rgba(51, 65, 85, 0.5)' : '#e2e8f0' }}>
-              <h3 className={`text-sm font-bold ${dark ? 'text-white' : 'text-slate-900'}`}>Stored Records ({loading && total === 0 ? '…' : total})</h3>
-              <button onClick={() => load(page)} className="text-xs text-indigo-500 font-bold hover:underline">
+            <div className="flex justify-between items-center gap-2 border-b pb-3" style={{ borderColor: dark ? 'rgba(51, 65, 85, 0.5)' : '#e2e8f0' }}>
+              <h3 className={`text-sm font-bold truncate ${dark ? 'text-white' : 'text-slate-900'}`}>Stored Records ({loading && total === 0 ? '…' : total})</h3>
+              <button onClick={() => load(page)} className="shrink-0 text-xs text-indigo-500 font-bold hover:underline">
                 Refresh
               </button>
             </div>
 
             {error && <p className="text-red-500 text-xs font-semibold">{error}</p>}
 
-            <div className="space-y-2.5 max-h-[500px] overflow-auto">
+            <div className="space-y-2.5 max-h-[500px] overflow-auto min-w-0">
               {loading && items.length === 0 && (
                 <div className={`flex items-center justify-center gap-2 text-xs font-semibold py-6 ${
                   dark ? 'text-slate-400' : 'text-slate-500'
@@ -4434,18 +4434,18 @@ function HistoryWithUpload({ onNavigate, setSharedAnalysis, setSharedContent } =
                 </div>
               )}
               {items.map((a) => (
-                <div key={a.analysis_id} className={`p-3.5 rounded-xl border text-xs space-y-1.5 transition ${
+                <div key={a.analysis_id} className={`p-3.5 rounded-xl border text-xs space-y-1.5 transition min-w-0 ${
                   dark ? 'bg-[#0b101e] border-slate-800' : 'bg-slate-50 border-slate-200'
                 }`}>
-                  <div className="flex items-center justify-between">
-                    <span className={`px-2 py-0.5 rounded-md font-bold uppercase text-[9px] border ${
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`shrink-0 px-2 py-0.5 rounded-md font-bold uppercase text-[9px] border ${
                       dark ? 'bg-slate-800 border-slate-700 text-indigo-400' : 'bg-indigo-50 border-indigo-200 text-indigo-700'
                     }`}>
                       {a.input_type}
                     </span>
                     <span className="text-slate-400 text-[11px]">{a.created_at ? new Date(a.created_at).toLocaleDateString() : ''}</span>
                   </div>
-                  <p className={`font-bold truncate ${dark ? 'text-slate-200' : 'text-slate-800'}`}>{a.title || a.file_name || a.analysis_id.slice(0, 8)}</p>
+                  <p className={`font-bold truncate min-w-0 ${dark ? 'text-slate-200' : 'text-slate-800'}`}>{a.title || a.file_name || a.analysis_id.slice(0, 8)}</p>
                   <p className="text-slate-500">Quality: <b>{a.quality_score ?? '—'}</b> · AI Likelihood: <b>{a.ai_likelihood ?? '—'}%</b></p>
                   <div className="flex gap-3 flex-wrap pt-1 font-semibold">
                     <button onClick={() => window.location.href = `/report/${a.analysis_id}`} className="text-indigo-500 hover:underline">Full Report</button>
