@@ -4,7 +4,7 @@ import axios from 'axios'
 // and in production when FastAPI serves the built frontend. Set VITE_API_URL
 // only when hosting the frontend separately from the backend.
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '',
+  baseURL: (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, ''),
 })
 
 api.interceptors.request.use((config) => {

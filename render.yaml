@@ -1,15 +1,15 @@
 services:
   - type: web
-    name: project-nexus
+    name: nexus-backend
     runtime: python
     rootDir: .
     plan: free
-    buildCommand: |
-      pip install -r backend/requirements.txt
-      cd frontend && npm ci && npm run build
+    buildCommand: pip install -r backend/requirements.txt
     startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
       - key: MONGODB_URI
         sync: false
       - key: MONGODB_DB_NAME
@@ -17,11 +17,13 @@ services:
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: ""
+        sync: false
       - key: SERVE_FRONTEND
-        value: "true"
+        value: "false"
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
       - key: OPENAI_API_KEY
         sync: false
       - key: SMTP_HOST
