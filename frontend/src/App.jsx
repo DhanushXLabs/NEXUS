@@ -3954,9 +3954,9 @@ function ProfileModule({ currentUser, setCurrentUser, updateUser }) {
         </motion.button>
       </div>
 
-      <div className="grid lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Tab Content */}
-        <div className={`lg:col-span-8 rounded-2xl border p-6 space-y-4 ${
+        <div className={`lg:col-span-8 min-w-0 rounded-2xl border p-6 space-y-4 ${
           dark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
         }`}>
           {profileTab === 'personal' && (
@@ -4043,15 +4043,15 @@ function ProfileModule({ currentUser, setCurrentUser, updateUser }) {
           )}
 
           {profileTab === 'activity' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: dark ? 'rgba(51, 65, 85, 0.5)' : '#e2e8f0' }}>
-                <div>
+            <div className="space-y-4 min-w-0">
+              <div className="flex items-center justify-between gap-2 border-b pb-3" style={{ borderColor: dark ? 'rgba(51, 65, 85, 0.5)' : '#e2e8f0' }}>
+                <div className="min-w-0">
                   <h3 className={`text-sm font-bold ${dark ? 'text-white' : 'text-slate-900'}`}>Your Activity</h3>
                   <p className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{activityTotal} recorded event{activityTotal === 1 ? '' : 's'}</p>
                 </div>
                 <button
                   onClick={() => loadActivity(activityPage)}
-                  className="text-xs text-indigo-500 font-bold hover:underline"
+                  className="shrink-0 text-xs text-indigo-500 font-bold hover:underline"
                 >
                   Refresh
                 </button>
@@ -4059,7 +4059,7 @@ function ProfileModule({ currentUser, setCurrentUser, updateUser }) {
 
               {activityErr && <p className="text-red-500 text-xs font-semibold">{activityErr}</p>}
 
-              <div className="space-y-2 max-h-[420px] overflow-y-auto">
+              <div className="space-y-2 max-h-[420px] overflow-y-auto min-w-0">
                 {activityLoading && (
                   <p className={`text-xs text-center py-6 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>Loading activity...</p>
                 )}
@@ -4074,16 +4074,16 @@ function ProfileModule({ currentUser, setCurrentUser, updateUser }) {
                   return (
                     <div
                       key={a.id}
-                      className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-3 ${
+                      className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-3 min-w-0 ${
                         dark ? 'bg-[#0b101e] border-slate-800' : 'bg-slate-50 border-slate-200'
                       }`}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className={`font-bold ${dark ? 'text-slate-200' : 'text-slate-800'}`}>{activityLabel(a.action)}</p>
                         {detail && <p className="text-[10px] text-slate-500 truncate mt-0.5">{detail}</p>}
                       </div>
-                      <span className="text-[10px] text-slate-500 shrink-0">
-                        {a.timestamp ? new Date(a.timestamp).toLocaleString() : ''}
+                      <span className="text-[10px] text-slate-500 shrink-0 whitespace-nowrap">
+                        {a.timestamp ? new Date(a.timestamp).toLocaleDateString() : ''}
                       </span>
                     </div>
                   );
