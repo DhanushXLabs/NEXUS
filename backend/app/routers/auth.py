@@ -11,6 +11,7 @@ from app.services.audit import log_action
 from app.models.schemas import (
     ActivityList,
     ChangePasswordRequest,
+    ForgotPasswordResponse,
     ForgotRequest,
     MessageResponse,
     ResetPasswordRequest,
@@ -207,14 +208,24 @@ def logout(current_user=Depends(get_current_user)):
     return {"message": "Logged out successfully"}
 
 
-@router.post("/forgot-password", response_model=MessageResponse)
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
 def forgot_password(payload: ForgotRequest):
     db = get_db()
     email = payload.email.lower().strip()
-    # Generic response either way (no user enumeration).
-    if db.users.find_one({"email": email}):
-        create_otp(db, email)
-    return {"message": "If an account exists for this email, a reset code was sent."}
+    if not db.users.find_one({"email": email}):
+        # Generic response for unknown emails (no user enumeration).
+        return {"message": "If an account exists for this email, a reset code was sent."}
+    otp, delivered = create_otp(db, email)
+    if delivered:
+        return {
+            "message": "Reset code sent to your email. It expires in 10 minutes.",
+            "delivery": "email",
+        }
+    return {
+        "message": "Email delivery is unavailable right now. Use the verification code shown below.",
+        "delivery": "onscreen",
+        "otp": otp,
+    }
 
 
 @router.post("/verify-otp", response_model=ResetTokenResponse)

@@ -45,6 +45,13 @@ class MessageResponse(BaseModel):
     detail: Any | None = None
 
 
+class ForgotPasswordResponse(MessageResponse):
+    # Present only when email delivery is unavailable, so the flow still works
+    # for local/demo deployments without SMTP configured.
+    otp: str | None = None
+    delivery: str | None = None
+
+
 # ---------- Forgot password (OTP) ----------
 class ForgotRequest(BaseModel):
     email: EmailStr
@@ -130,6 +137,14 @@ class HistoryList(BaseModel):
     total: int = 0
     page: int = 1
     page_size: int = 20
+
+
+class DashboardSummary(BaseModel):
+    total_analyses: int = 0
+    rewrites_done: int = 0
+    bugs_found: int = 0
+    verification_tests: int = 0
+    recent: list[HistoryItem] = []
 
 
 class AnalysisDetail(BaseModel):

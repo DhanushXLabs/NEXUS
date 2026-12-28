@@ -8,7 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.deps import get_current_user
 from app.db.database import get_db
-from app.models.schemas import AnalysisDetail, HistoryList, ReportResponse
+from app.models.schemas import (
+    AnalysisDetail,
+    DashboardSummary,
+    HistoryList,
+    ReportResponse,
+)
 from app.services.audit import log_action
 
 router = APIRouter(prefix="/api/history", tags=["History"])
@@ -24,6 +29,35 @@ def _oid(value: str, name: str = "id") -> ObjectId:
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Invalid {name}",
         )
+
+
+def _result_map(db, analysis_ids: list) -> dict:
+    """Fetch all analysis result summaries for a set of analyses in one query."""
+    if not analysis_ids:
+        return {}
+    docs = db.analysis_results.find(
+        {"analysis_id": {"$in": analysis_ids}},
+        {
+            "analysis_id": 1,
+            "quality_score": 1,
+            "ai_likelihood": 1,
+            "issues": 1,
+        },
+    )
+    return {d["analysis_id"]: d for d in docs}
+
+
+def _history_item(doc: dict, result: dict) -> dict:
+    return {
+        "analysis_id": str(doc["_id"]),
+        "input_type": doc.get("input_type"),
+        "file_name": doc.get("file_name"),
+        "language": doc.get("language"),
+        "title": doc.get("title"),
+        "quality_score": result.get("quality_score"),
+        "ai_likelihood": result.get("ai_likelihood"),
+        "created_at": doc.get("created_at"),
+    }
 
 
 def _full_detail(db, analysis: dict) -> dict:
@@ -107,25 +141,49 @@ def list_history(
             {"language": {"$regex": pattern, "$options": "i"}},
         ]
     total = db.analyses.count_documents(filt)
-    docs = db.analyses.find(filt).sort("created_at", -1).skip(
-        (page - 1) * page_size
-    ).limit(page_size)
-    items = []
-    for d in docs:
-        res = db.analysis_results.find_one(
-            {"analysis_id": d["_id"]}, {"quality_score": 1, "ai_likelihood": 1}
-        ) or {}
-        items.append({
-            "analysis_id": str(d["_id"]),
-            "input_type": d.get("input_type"),
-            "file_name": d.get("file_name"),
-            "language": d.get("language"),
-            "title": d.get("title"),
-            "quality_score": res.get("quality_score"),
-            "ai_likelihood": res.get("ai_likelihood"),
-            "created_at": d.get("created_at"),
-        })
+    docs = list(
+        db.analyses.find(filt).sort("created_at", -1).skip(
+            (page - 1) * page_size
+        ).limit(page_size)
+    )
+    results = _result_map(db, [d["_id"] for d in docs])
+    items = [_history_item(d, results.get(d["_id"], {})) for d in docs]
     return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+
+@router.get("/summary", response_model=DashboardSummary)
+def history_summary(current_user=Depends(get_current_user)):
+    db = get_db()
+    docs = list(
+        db.analyses.find({"user_id": current_user["_id"]}).sort("created_at", -1)
+    )
+    ids = [d["_id"] for d in docs]
+    results = _result_map(db, ids)
+
+    if ids:
+        rewrites_done = db.rewritten_contents.count_documents(
+            {"analysis_id": {"$in": ids}}
+        )
+        verification_tests = db.verification_tests.count_documents(
+            {"analysis_id": {"$in": ids}}
+        )
+    else:
+        rewrites_done = 0
+        verification_tests = 0
+
+    bugs_found = sum(
+        len(results.get(oid, {}).get("issues") or []) for oid in ids
+    )
+    recent = [
+        _history_item(d, results.get(d["_id"], {})) for d in docs[:4]
+    ]
+    return {
+        "total_analyses": len(docs),
+        "rewrites_done": rewrites_done,
+        "bugs_found": bugs_found,
+        "verification_tests": verification_tests,
+        "recent": recent,
+    }
 
 
 @router.get("/{analysis_id}", response_model=AnalysisDetail)

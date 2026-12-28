@@ -20,6 +20,7 @@ import {
   LayoutDashboard,
   User,
   UploadCloud,
+  FolderOpen,
   LogOut,
   Bell,
   Search,
@@ -79,15 +80,25 @@ export default function NexusApp() {
       setActiveTab((tab) =>
         tab === 'landing' || tab === 'auth' ? 'dashboard' : tab
       );
-    } else {
+    } else if (!booting) {
       setCurrentUser({
         name: 'User',
         email: '',
         role: 'User'
       });
-      setActiveTab((tab) => tab);
+      // Logout or expired session always returns to the sign-in screen
+      // (preserve the public landing page if that was requested explicitly).
+      setActiveTab((tab) => (tab === 'landing' ? 'landing' : 'auth'));
     }
-  }, [user]);
+  }, [user, booting]);
+
+  // Keep the free-tier backend warm while the app is open.
+  useEffect(() => {
+    const id = setInterval(() => {
+      api.get('/api/health').catch(() => {});
+    }, 5 * 60 * 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const isDashboardView = Boolean(user) && !['landing', 'auth'].includes(activeTab);
 
@@ -173,12 +184,12 @@ export default function NexusApp() {
                   {activeTab === 'dashboard' && <DashboardModule onNavigate={handleNavigate} currentUser={currentUser} />}
                   {activeTab === 'text-analysis' && <TextAnalysisModule onNavigate={handleNavigate} setSharedAnalysis={setSharedAnalysis} setSharedContent={setSharedContent} handoffContent={handoffContent} setHandoffContent={setHandoffContent} />}
                   {activeTab === 'code-analysis' && <CodeAnalysisModule onNavigate={handleNavigate} setSharedAnalysis={setSharedAnalysis} setSharedContent={setSharedContent} handoffContent={handoffContent} setHandoffContent={setHandoffContent} />}
-                  {activeTab === 'rewriter' && <KnowledgeRewriterModule onNavigate={handleNavigate} sharedAnalysis={sharedAnalysis} sharedContent={sharedContent} setSharedAnalysis={setSharedAnalysis} />}
+                  {activeTab === 'rewriter' && <KnowledgeRewriterModule onNavigate={handleNavigate} sharedAnalysis={sharedAnalysis} sharedContent={sharedContent} setSharedAnalysis={setSharedAnalysis} setSharedContent={setSharedContent} />}
                   {activeTab === 'verification' && <VerificationModule sharedAnalysis={sharedAnalysis} />}
-                  {activeTab === 'bug-finder' && <BugFinderModule sharedAnalysis={sharedAnalysis} sharedContent={sharedContent} />}
+                  {activeTab === 'bug-finder' && <BugFinderModule sharedAnalysis={sharedAnalysis} sharedContent={sharedContent} setSharedAnalysis={setSharedAnalysis} setSharedContent={setSharedContent} />}
                   {activeTab === 'admin' && <AdminModule />}
                   {activeTab === 'profile' && <ProfileModule currentUser={currentUser} setCurrentUser={setCurrentUser} updateUser={updateUser} />}
-                  {activeTab === 'pdf-upload' && <HistoryWithUpload onNavigate={handleNavigate} />}
+                  {activeTab === 'pdf-upload' && <HistoryWithUpload onNavigate={handleNavigate} setSharedAnalysis={setSharedAnalysis} setSharedContent={setSharedContent} />}
                 </motion.div>
               </AnimatePresence>
             </div>
@@ -211,7 +222,7 @@ function LandingPage({ onNavigate }) {
       <div className="absolute top-1/3 right-1/4 translate-x-1/2 w-[30rem] h-[30rem] bg-purple-500/15 rounded-full blur-[140px] pointer-events-none" />
 
       {/* Main Navbar with Bordered Tabs */}
-      <nav className={`max-w-7xl mx-auto w-full px-6 py-4 flex items-center justify-between relative z-10 border-b ${dark ? 'border-slate-800/80 bg-[#0a0f1d]/50' : 'border-slate-200/80 bg-white/70'} backdrop-blur-md sticky top-0 transition-colors duration-300`}>
+      <nav className={`max-w-7xl mx-auto w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-2 relative z-10 border-b ${dark ? 'border-slate-800/80 bg-[#0a0f1d]/50' : 'border-slate-200/80 bg-white/70'} backdrop-blur-md sticky top-0 transition-colors duration-300`}>
         <div className="flex items-center gap-2 cursor-pointer" onClick={() => onNavigate('landing')}>
           <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/25">
             <Sparkles className="w-5 h-5 text-white" />
@@ -251,7 +262,7 @@ function LandingPage({ onNavigate }) {
           ))}
         </div>
 
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
           {/* Day/Night Toggle Switch */}
           <motion.button
             onClick={toggle}
@@ -284,7 +295,7 @@ function LandingPage({ onNavigate }) {
 
           <button
             onClick={() => onNavigate('auth')}
-            className={`text-xs font-bold px-3.5 py-2 rounded-xl border ${dark ? 'border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white' : 'border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-900'} transition`}
+            className={`hidden sm:inline-block whitespace-nowrap text-xs font-bold px-3.5 py-2 rounded-xl border ${dark ? 'border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white' : 'border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-900'} transition`}
           >
             Sign In
           </button>
@@ -292,7 +303,7 @@ function LandingPage({ onNavigate }) {
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.97 }}
             onClick={() => onNavigate('auth')}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500 text-white font-bold text-xs shadow-lg shadow-indigo-500/25 border border-indigo-400/40 hover:shadow-indigo-500/40 transition-all flex items-center gap-1.5"
+            className="px-3 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500 text-white font-bold text-xs shadow-lg shadow-indigo-500/25 border border-indigo-400/40 hover:shadow-indigo-500/40 transition-all flex items-center gap-1.5 whitespace-nowrap"
           >
             Get Started
             <ArrowRight className="w-3.5 h-3.5" />
@@ -550,14 +561,14 @@ function AuthPage({ onNavigate, currentUser, setCurrentUser }) {
           onBack={() => switchView('login')}
         />
       ) : (
-        <div className={`w-full max-w-4xl rounded-2xl overflow-hidden shadow-2xl border grid md:grid-cols-12 min-h-[580px] transition-all duration-300 ${
+        <div className={`w-full max-w-4xl rounded-2xl overflow-hidden shadow-2xl border grid md:grid-cols-12 md:min-h-[580px] transition-all duration-300 ${
           dark ? 'border-slate-800 bg-[#0d1424]' : 'border-slate-200 bg-white'
         }`}>
           {/* Left Side: Brand Panel */}
-          <div className="md:col-span-5 bg-gradient-to-br from-[#161233] via-[#1d143d] to-[#2c154f] p-8 flex flex-col justify-between relative overflow-hidden text-white border-r border-indigo-500/20">
+          <div className="md:col-span-5 bg-gradient-to-br from-[#161233] via-[#1d143d] to-[#2c154f] p-5 sm:p-8 flex flex-col justify-between relative overflow-hidden text-white border-r border-indigo-500/20">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(139,92,246,0.25),transparent_60%)]" />
 
-            <div className="relative z-10 space-y-6">
+            <div className="relative z-10 space-y-2 sm:space-y-6">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-indigo-500 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/30">
                   <Sparkles className="w-4 h-4 text-white" />
@@ -565,16 +576,16 @@ function AuthPage({ onNavigate, currentUser, setCurrentUser }) {
                 <span className="text-xl font-extrabold tracking-tight">Nexus</span>
               </div>
 
-              <div className="pt-4">
-                <h2 className="text-2xl font-extrabold leading-tight">
+              <div className="pt-1 sm:pt-4">
+                <h2 className="text-xl sm:text-2xl font-extrabold leading-tight">
                   AI Content & Code Analyzer
                 </h2>
-                <p className="text-xs text-slate-300 mt-2 leading-relaxed font-medium">
+                <p className="text-[11px] sm:text-xs text-slate-300 mt-2 leading-relaxed font-medium">
                   Verify understanding, transform code, and ensure quality in one integrated platform.
                 </p>
               </div>
 
-              <div className="py-6 flex justify-center">
+              <div className="hidden sm:flex py-6 justify-center">
                 <div className="w-28 h-28 rounded-full bg-gradient-to-r from-indigo-500/30 to-pink-500/30 blur-xl absolute" />
                 <div className="relative w-24 h-24 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-500 p-0.5 shadow-xl rotate-12 flex items-center justify-center border border-indigo-400/40">
                   <div className="w-full h-full bg-[#110e26] rounded-2xl flex items-center justify-center">
@@ -584,7 +595,7 @@ function AuthPage({ onNavigate, currentUser, setCurrentUser }) {
               </div>
             </div>
 
-            <div className="relative z-10 space-y-2 text-xs text-slate-200">
+            <div className="hidden sm:block relative z-10 space-y-2 text-xs text-slate-200">
               <div className="flex items-center gap-2">
                 <Check className="w-3.5 h-3.5 text-cyan-400" />
                 <span>Text & Source Code Analysis</span>
@@ -605,7 +616,7 @@ function AuthPage({ onNavigate, currentUser, setCurrentUser }) {
           </div>
 
           {/* Right Side: Auth Card with Dedicated Bordered Tabs */}
-          <div className={`md:col-span-7 p-8 sm:p-10 flex flex-col justify-center transition-colors duration-300 ${
+          <div className={`md:col-span-7 p-6 sm:p-10 flex flex-col justify-center transition-colors duration-300 ${
             dark ? 'bg-[#0d1424] text-slate-100' : 'bg-white text-slate-900'
           }`}>
             {/* Bordered Segmented Tab Switcher */}
@@ -766,17 +777,25 @@ function ForgotPasswordPanel({ initialEmail = '', onBack }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [onScreenOtp, setOnScreenOtp] = useState('');
 
   const requestOtp = async (e) => {
     e.preventDefault();
     setError('');
     setMessage('');
+    setOnScreenOtp('');
     setLoading(true);
     try {
       const { data } = await api.post('/api/auth/forgot-password', {
         email: email.trim(),
       });
-      setMessage(data.message || 'If an account exists, a reset code was sent.');
+      if (data.otp) {
+        setOnScreenOtp(data.otp);
+        setOtp(data.otp);
+        setMessage('');
+      } else {
+        setMessage(data.message || 'If an account exists, a reset code was sent.');
+      }
       setStep('otp');
     } catch (err) {
       setError(errMsg(err, 'Could not send the reset code.'));
@@ -788,6 +807,7 @@ function ForgotPasswordPanel({ initialEmail = '', onBack }) {
   const submitOtp = async (e) => {
     e.preventDefault();
     setError('');
+    setMessage('');
     setLoading(true);
     try {
       const { data } = await api.post('/api/auth/verify-otp', {
@@ -881,13 +901,26 @@ function ForgotPasswordPanel({ initialEmail = '', onBack }) {
             {loading ? 'Sending code...' : 'Send reset code'}
           </button>
           <p className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'} leading-relaxed`}>
-            A 6-digit code will be emailed to you. It expires in 10 minutes.
+            A 6-digit code will be emailed to you. If email delivery is unavailable, the code is shown on screen instead. It expires in 10 minutes.
           </p>
         </form>
       )}
 
       {step === 'otp' && (
         <form onSubmit={submitOtp} className="space-y-4">
+          {onScreenOtp && (
+            <div className={`p-4 rounded-xl border text-center space-y-1 ${
+              dark ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-50 border-amber-300'
+            }`}>
+              <p className={`text-[11px] font-semibold ${dark ? 'text-amber-300' : 'text-amber-800'}`}>
+                Email delivery is unavailable — use this verification code:
+              </p>
+              <p className={`text-2xl font-black tracking-[0.35em] font-mono ${dark ? 'text-white' : 'text-slate-900'}`}>
+                {onScreenOtp}
+              </p>
+              <p className="text-[10px] text-slate-500">Already filled in below. It expires in 10 minutes.</p>
+            </div>
+          )}
           <div>
             <label className={`block text-xs font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`}>
               Verification code
@@ -913,7 +946,7 @@ function ForgotPasswordPanel({ initialEmail = '', onBack }) {
           </button>
           <button
             type="button"
-            onClick={() => { setStep('email'); setMessage(''); setError(''); }}
+            onClick={() => { setStep('email'); setMessage(''); setError(''); setOtp(''); setOnScreenOtp(''); }}
             className={`w-full text-xs font-semibold ${dark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'}`}
           >
             Use a different email
@@ -1021,7 +1054,7 @@ function Sidebar({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, current
         <div className="p-5 space-y-6">
           {/* Brand Logo */}
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
+            <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => { setActiveTab('dashboard'); setSidebarOpen(false); }}>
               <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
                 <Sparkles className="w-4 h-4 text-white" />
               </div>
@@ -1086,7 +1119,7 @@ function Sidebar({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, current
         {/* Sidebar Footer with Borders */}
         <div className={`p-5 border-t space-y-1 ${dark ? 'border-slate-800/80' : 'border-slate-200'}`}>
           <button
-            onClick={() => setActiveTab('profile')}
+            onClick={() => { setActiveTab('profile'); setSidebarOpen(false); }}
             className={`w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition border ${
               dark
                 ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 hover:border-slate-800'
@@ -1099,6 +1132,7 @@ function Sidebar({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, current
           <button
             onClick={async () => {
               await logout();
+              setSidebarOpen(false);
             }}
             className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 transition"
           >
@@ -1630,26 +1664,65 @@ function ReportView({ analysisId }) {
 /* =====================================================================
    3. DASHBOARD MODULE COMPONENT
    ===================================================================== */
+function timeAgoLabel(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const seconds = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (seconds < 60) return 'Just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} day${days > 1 ? 's' : ''} ago`;
+  return d.toLocaleDateString();
+}
+
 function DashboardModule({ onNavigate, currentUser }) {
   const { dark } = useTheme();
-  const [totalAnalyses, setTotalAnalyses] = useState(0);
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
   useEffect(() => {
-    api.get('/api/history?page_size=1').then(({ data }) => setTotalAnalyses(data.total || 0)).catch(() => {});
+    let cancelled = false;
+    setLoading(true);
+    setLoadError('');
+    api.get('/api/history/summary')
+      .then(({ data }) => {
+        if (!cancelled) setSummary(data);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('Could not load your dashboard summary. Refresh the page and try again.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, []);
 
+  const metricValue = (key) => {
+    if (loading && !summary) return '…';
+    if (loadError && !summary) return '—';
+    return String(summary?.[key] ?? 0);
+  };
+
   const metricCards = [
-    { title: 'Total Analyses', count: String(totalAnalyses), color: 'from-blue-600 to-indigo-600', icon: Layers },
-    { title: 'Rewrites Done', count: '0', color: 'from-emerald-500 to-teal-600', icon: RefreshCw },
-    { title: 'Bugs Found', count: '0', color: 'from-amber-500 to-orange-600', icon: Bug },
-    { title: 'Verification Tests', count: '0', color: 'from-purple-600 to-pink-600', icon: CheckCircle2 },
+    { title: 'Total Analyses', count: metricValue('total_analyses'), color: 'from-blue-600 to-indigo-600', icon: Layers },
+    { title: 'Rewrites Done', count: metricValue('rewrites_done'), color: 'from-emerald-500 to-teal-600', icon: RefreshCw },
+    { title: 'Bugs Found', count: metricValue('bugs_found'), color: 'from-amber-500 to-orange-600', icon: Bug },
+    { title: 'Verification Tests', count: metricValue('verification_tests'), color: 'from-purple-600 to-pink-600', icon: CheckCircle2 },
   ];
 
-  const recentActivity = [
-    { title: 'Text Analysis', time: '2 hours ago', icon: FileText, color: 'text-indigo-500' },
-    { title: 'Code Analysis', time: '4 hours ago', icon: Code2, color: 'text-cyan-500' },
-    { title: 'Rewrite Session', time: '6 hours ago', icon: RefreshCw, color: 'text-purple-500' },
-    { title: 'Verification Challenge', time: '1 day ago', icon: CheckCircle2, color: 'text-emerald-500' },
-  ];
+  const recentActivity = (summary?.recent || []).map((item) => ({
+    ...item,
+    label: item.input_type === 'code' ? 'Code Analysis' : 'Text Analysis',
+    icon: item.input_type === 'code' ? Code2 : FileText,
+    color: item.input_type === 'code' ? 'text-cyan-500' : 'text-indigo-500',
+    detail: item.title || item.file_name || '',
+    time: timeAgoLabel(item.created_at),
+  }));
 
   return (
     <div className="space-y-6">
@@ -1731,20 +1804,46 @@ function DashboardModule({ onNavigate, currentUser }) {
           </div>
 
           <div className="space-y-3">
-            {recentActivity.map((a, i) => {
+            {loading && !summary && (
+              <div className={`flex items-center justify-center gap-2 p-4 rounded-xl border text-xs font-semibold ${
+                dark ? 'bg-[#0b101e] border-slate-800/80 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-500'
+              }`}>
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+                Loading recent activity...
+              </div>
+            )}
+            {loadError && !summary && (
+              <p className="text-xs text-red-500 font-semibold">{loadError}</p>
+            )}
+            {!loading && summary && recentActivity.length === 0 && (
+              <p className="text-xs text-slate-500 text-center py-4">
+                No analyses yet. Start with one of the quick operations above.
+              </p>
+            )}
+            {recentActivity.map((a) => {
               const Icon = a.icon;
               return (
-                <div key={i} className={`flex items-center justify-between p-3 rounded-xl border text-xs ${
-                  dark ? 'bg-[#0b101e] border-slate-800/80' : 'bg-slate-50 border-slate-200'
-                }`}>
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg border ${dark ? 'bg-slate-800/80 border-slate-700/60' : 'bg-white border-slate-200 shadow-xs'} ${a.color}`}>
+                <button
+                  key={a.analysis_id}
+                  type="button"
+                  onClick={() => { window.location.href = `/report/${a.analysis_id}`; }}
+                  className={`w-full flex items-center justify-between gap-2 p-3 rounded-xl border text-xs text-left transition ${
+                    dark ? 'bg-[#0b101e] border-slate-800/80 hover:border-indigo-500/50' : 'bg-slate-50 border-slate-200 hover:border-indigo-400'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`p-2 rounded-lg border shrink-0 ${dark ? 'bg-slate-800/80 border-slate-700/60' : 'bg-white border-slate-200 shadow-xs'} ${a.color}`}>
                       <Icon className="w-4 h-4" />
                     </div>
-                    <span className={`font-bold ${dark ? 'text-slate-200' : 'text-slate-800'}`}>{a.title}</span>
+                    <div className="min-w-0">
+                      <p className={`font-bold truncate ${dark ? 'text-slate-200' : 'text-slate-800'}`}>{a.label}</p>
+                      {a.detail && (
+                        <p className="text-[10px] text-slate-500 truncate max-w-[150px] sm:max-w-[220px]">{a.detail}</p>
+                      )}
+                    </div>
                   </div>
-                  <span className={dark ? 'text-slate-500' : 'text-slate-500'}>{a.time}</span>
-                </div>
+                  <span className="text-slate-500 text-[11px] shrink-0">{a.time}</span>
+                </button>
               );
             })}
           </div>
@@ -1794,7 +1893,6 @@ const TEXT_FILE_RE = /\.(txt|md|pdf|docx)$/i;
 const CODE_FILE_RE = /\.(py|java|c|h|cpp|cc|cxx|hpp|js|jsx|ts|tsx|html|htm|css|sql)$/i;
 
 function UploadDropzone({ accept, onFile, busy, dark, hint, uploadingText }) {
-  const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
 
   const handleFiles = (files) => {
@@ -1803,16 +1901,15 @@ function UploadDropzone({ accept, onFile, busy, dark, hint, uploadingText }) {
   };
 
   return (
-    <div
-      onClick={() => !busy && inputRef.current?.click()}
+    <label
       onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        handleFiles(e.dataTransfer.files);
+        if (!busy) handleFiles(e.dataTransfer.files);
       }}
-      className={`border-2 border-dashed rounded-2xl p-8 text-center space-y-2 cursor-pointer transition ${
+      className={`block border-2 border-dashed rounded-2xl p-8 text-center space-y-2 cursor-pointer transition ${
         dragging
           ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
           : dark
@@ -1821,10 +1918,10 @@ function UploadDropzone({ accept, onFile, busy, dark, hint, uploadingText }) {
       }`}
     >
       <input
-        ref={inputRef}
         type="file"
         accept={accept}
-        className="hidden"
+        disabled={busy}
+        className="sr-only"
         onChange={(e) => {
           handleFiles(e.target.files);
           e.target.value = '';
@@ -1832,10 +1929,10 @@ function UploadDropzone({ accept, onFile, busy, dark, hint, uploadingText }) {
       />
       <UploadCloud className={`w-10 h-10 text-indigo-500 mx-auto ${busy ? 'animate-pulse' : ''}`} />
       <p className={`text-xs font-bold ${dark ? 'text-slate-300' : 'text-slate-700'}`}>
-        {busy ? (uploadingText || 'Uploading and analyzing...') : 'Drag & drop your file here, or click to browse'}
+        {busy ? (uploadingText || 'Uploading and analyzing...') : 'Drag & drop your file here, or tap to choose a file'}
       </p>
       <p className={`text-[10px] ${dark ? 'text-slate-500' : 'text-slate-400'}`}>{hint}</p>
-    </div>
+    </label>
   );
 }
 
@@ -1981,14 +2078,14 @@ function TextAnalysisModule({ onNavigate, setSharedAnalysis, setSharedContent, h
           dark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
         }`}>
           {/* Bordered Segmented Tabs */}
-          <div className="flex items-center justify-between border-b pb-3.5" style={{ borderColor: dark ? 'rgba(51, 65, 85, 0.5)' : '#e2e8f0' }}>
-            <div className={`inline-flex items-center gap-1.5 p-1 rounded-xl border shadow-inner ${
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3.5" style={{ borderColor: dark ? 'rgba(51, 65, 85, 0.5)' : '#e2e8f0' }}>
+            <div className={`inline-flex items-center gap-1.5 p-1 rounded-xl border shadow-inner shrink-0 ${
               dark ? 'border-slate-800 bg-slate-950/70' : 'border-slate-200 bg-slate-100/90'
             }`}>
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setTab('paste')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all ${
+                className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all whitespace-nowrap ${
                   tab === 'paste'
                     ? 'border-indigo-400/50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
                     : dark
@@ -2002,7 +2099,7 @@ function TextAnalysisModule({ onNavigate, setSharedAnalysis, setSharedContent, h
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setTab('upload')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all ${
+                className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all whitespace-nowrap ${
                   tab === 'upload'
                     ? 'border-indigo-400/50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
                     : dark
@@ -2015,7 +2112,7 @@ function TextAnalysisModule({ onNavigate, setSharedAnalysis, setSharedContent, h
               </motion.button>
             </div>
 
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 ml-auto">
               {uploadedFile && (
                 <span className={`text-[10px] font-semibold truncate max-w-[160px] px-2 py-0.5 rounded-md ${
                   dark ? 'bg-indigo-500/15 text-indigo-300' : 'bg-indigo-50 text-indigo-600'
@@ -2319,15 +2416,15 @@ function CodeAnalysisModule({ setSharedAnalysis, setSharedContent, setHandoffCon
         <div className={`lg:col-span-7 rounded-2xl border p-5 space-y-4 ${
           dark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
         }`}>
-          <div className="flex items-center justify-between border-b pb-3.5" style={{ borderColor: dark ? 'rgba(51, 65, 85, 0.5)' : '#e2e8f0' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3.5" style={{ borderColor: dark ? 'rgba(51, 65, 85, 0.5)' : '#e2e8f0' }}>
             {/* Bordered Tab Switcher */}
-            <div className={`inline-flex items-center gap-1.5 p-1 rounded-xl border shadow-inner ${
+            <div className={`inline-flex items-center gap-1.5 p-1 rounded-xl border shadow-inner shrink-0 ${
               dark ? 'border-slate-800 bg-slate-950/70' : 'border-slate-200 bg-slate-100/90'
             }`}>
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setCodeTab('paste')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all ${
+                className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all whitespace-nowrap ${
                   codeTab === 'paste'
                     ? 'border-indigo-400/50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
                     : dark
@@ -2341,7 +2438,7 @@ function CodeAnalysisModule({ setSharedAnalysis, setSharedContent, setHandoffCon
               <motion.button
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setCodeTab('upload')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all ${
+                className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all whitespace-nowrap ${
                   codeTab === 'upload'
                     ? 'border-indigo-400/50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
                     : dark
@@ -2354,7 +2451,7 @@ function CodeAnalysisModule({ setSharedAnalysis, setSharedContent, setHandoffCon
               </motion.button>
             </div>
 
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 ml-auto">
               {uploadedFile && (
                 <span className={`text-[10px] font-semibold truncate max-w-[140px] px-2 py-0.5 rounded-md ${
                   dark ? 'bg-indigo-500/15 text-indigo-300' : 'bg-indigo-50 text-indigo-600'
@@ -2523,7 +2620,7 @@ function CodeAnalysisModule({ setSharedAnalysis, setSharedContent, setHandoffCon
 /* =====================================================================
    6. KNOWLEDGE REWRITER MODULE COMPONENT (WITH BORDERED TABS)
    ===================================================================== */
-function KnowledgeRewriterModule({ onNavigate, sharedAnalysis, sharedContent, setSharedAnalysis } = {}) {
+function KnowledgeRewriterModule({ onNavigate, sharedAnalysis, sharedContent, setSharedAnalysis, setSharedContent } = {}) {
   const { dark } = useTheme();
   const [contentType, setContentType] = useState(sharedAnalysis?.input_type === 'code' ? 'code' : 'text');
   const [viewMode, setViewMode] = useState('side-by-side'); // 'side-by-side' | 'rewritten'
@@ -2533,6 +2630,7 @@ function KnowledgeRewriterModule({ onNavigate, sharedAnalysis, sharedContent, se
   const [rewritten, setRewritten] = useState('');
   const [loading, setLoading] = useState(false);
   const [transResult, setTransResult] = useState(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (sharedContent && !original) {
@@ -2543,31 +2641,47 @@ function KnowledgeRewriterModule({ onNavigate, sharedAnalysis, sharedContent, se
   const handleRewrite = async () => {
     if (!original.trim()) return;
     setLoading(true);
+    setError('');
     try {
-      if (sharedAnalysis?.analysis_id) {
-        const endpoint = contentType === 'code' ? '/api/transform/code' : '/api/transform/text';
-        const { data } = await api.post(endpoint, {
-          analysis_id: sharedAnalysis.analysis_id,
-        });
-        setTransResult(data);
-        setRewritten(data.transformed_content || data.transformed_code || '');
-      } else {
-        setTimeout(() => {
-          setRewritten(
-            contentType === 'code'
-              ? `# Transformed for clean structure and readability\ndef solve_problem(items: list) -> list:\n    """Return deduplicated list maintaining order."""\n    seen = set()\n    return [x for x in items if not (x in seen or seen.add(x))]`
-              : 'AI represents a collection of digital tools and algorithmic principles designed to help computers process information, identify patterns, and assist humans in decision making.'
-          );
-          setLoading(false);
-        }, 700);
-        return;
+      let analysisId = sharedAnalysis?.analysis_id;
+      const canReuse =
+        analysisId &&
+        sharedAnalysis?.input_type === contentType &&
+        (!sharedContent || original.trim() === sharedContent.trim());
+
+      if (!canReuse) {
+        const trimmed = original.trim();
+        if (contentType === 'code') {
+          let language = 'python';
+          try {
+            const { data: detection } = await api.post('/api/analyze/detect', { content: original });
+            if (detection?.language) language = detection.language;
+          } catch {
+            /* fall back to python */
+          }
+          const { data: analysis } = await api.post('/api/analyze/code', {
+            code: original,
+            language,
+          });
+          analysisId = analysis.analysis_id;
+          if (setSharedAnalysis) setSharedAnalysis(analysis);
+        } else {
+          const { data: analysis } = await api.post('/api/analyze/text', {
+            content: original,
+            title: trimmed.slice(0, 80),
+          });
+          analysisId = analysis.analysis_id;
+          if (setSharedAnalysis) setSharedAnalysis(analysis);
+          if (setSharedContent) setSharedContent(original);
+        }
       }
+
+      const endpoint = contentType === 'code' ? '/api/transform/code' : '/api/transform/text';
+      const { data } = await api.post(endpoint, { analysis_id: analysisId });
+      setTransResult(data);
+      setRewritten(data.transformed_content || data.transformed_code || '');
     } catch (e) {
-      setTimeout(() => {
-        setRewritten(
-          'AI represents a collection of digital tools and algorithmic principles designed to help computers process information, identify patterns, and assist humans in decision making.'
-        );
-      }, 500);
+      setError(errMsg(e, 'Could not rewrite this content. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -2590,7 +2704,7 @@ function KnowledgeRewriterModule({ onNavigate, sharedAnalysis, sharedContent, se
           <motion.button
             whileTap={{ scale: 0.97 }}
             onClick={() => setContentType('text')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all ${
+            className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all whitespace-nowrap ${
               contentType === 'text'
                 ? 'border-indigo-400/50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
                 : dark
@@ -2604,7 +2718,7 @@ function KnowledgeRewriterModule({ onNavigate, sharedAnalysis, sharedContent, se
           <motion.button
             whileTap={{ scale: 0.97 }}
             onClick={() => setContentType('code')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all ${
+            className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border transition-all whitespace-nowrap ${
               contentType === 'code'
                 ? 'border-indigo-400/50 bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-500/25'
                 : dark
@@ -2710,6 +2824,7 @@ function KnowledgeRewriterModule({ onNavigate, sharedAnalysis, sharedContent, se
         >
           Back to Analysis
         </button>
+        {error && <p className="text-red-500 text-xs font-semibold w-full">{error}</p>}
       </div>
 
       {/* Rewriting Result Comparison Bar */}
@@ -2780,6 +2895,21 @@ function VerificationModule({ sharedAnalysis } = {}) {
     }
   }, [sharedAnalysis]);
 
+  // If opened directly from the sidebar, pre-fill with the latest analysis.
+  useEffect(() => {
+    if (sharedAnalysis?.analysis_id) return;
+    let cancelled = false;
+    api.get('/api/history', { params: { page: 1, page_size: 1 } })
+      .then(({ data }) => {
+        const latest = data?.items?.[0];
+        if (!cancelled && latest?.analysis_id) {
+          setAnalysisId((prev) => prev || latest.analysis_id);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [sharedAnalysis?.analysis_id]);
+
   const generate = async () => {
     if (!analysisId) return;
     setLoading(true);
@@ -2835,7 +2965,7 @@ function VerificationModule({ sharedAnalysis } = {}) {
           value={analysisId}
           onChange={(e) => setAnalysisId(e.target.value)}
           placeholder="analysis_id (auto-filled from analysis)"
-          className={`px-3.5 py-2.5 rounded-xl border text-xs font-mono transition focus:outline-none focus:border-indigo-500 ${
+          className={`w-full sm:w-auto sm:min-w-[320px] px-3.5 py-2.5 rounded-xl border text-xs font-mono transition focus:outline-none focus:border-indigo-500 ${
             dark ? 'bg-slate-900 border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-800 shadow-sm'
           }`}
         />
@@ -2849,6 +2979,9 @@ function VerificationModule({ sharedAnalysis } = {}) {
           {loading ? 'Generating Test...' : 'Generate Questions'}
         </motion.button>
       </div>
+      <p className="text-[11px] text-slate-500">
+        Auto-filled with your most recent analysis. You can also paste any analysis ID from your History.
+      </p>
       {error && <p className="text-red-500 text-xs font-semibold">{error}</p>}
 
       {test && !attempt && (
@@ -3047,13 +3180,51 @@ function VerificationModule({ sharedAnalysis } = {}) {
 /* =====================================================================
    8. BUG FINDER MODULE COMPONENT (WITH BORDERED TABS)
    ===================================================================== */
-function BugFinderModule({ sharedAnalysis, sharedContent } = {}) {
+function BugFinderModule({ sharedAnalysis, sharedContent, setSharedAnalysis, setSharedContent } = {}) {
   const { dark } = useTheme();
   const [bugTab, setBugTab] = useState('editor');
   const [code, setCode] = useState(sharedContent || `function getUserData(user) {\n    if (user) {\n        return user.name;\n    }\n    return null;\n}`);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const findAndFix = async () => {
+    if (!code.trim()) return;
+    setLoading(true);
+    setError('');
+    setResult(null);
+    try {
+      let analysisId = sharedAnalysis?.analysis_id;
+      const canReuse =
+        analysisId &&
+        sharedAnalysis?.input_type === 'code' &&
+        (!sharedContent || code.trim() === sharedContent.trim());
+
+      if (!canReuse) {
+        let language = 'python';
+        try {
+          const { data: detection } = await api.post('/api/analyze/detect', { content: code });
+          if (detection?.language) language = detection.language;
+        } catch {
+          /* fall back to python */
+        }
+        const { data: analysis } = await api.post('/api/analyze/code', {
+          code,
+          language,
+        });
+        analysisId = analysis.analysis_id;
+        if (setSharedAnalysis) setSharedAnalysis(analysis);
+        if (setSharedContent) setSharedContent(code);
+      }
+
+      const { data } = await api.post('/api/transform/code', { analysis_id: analysisId });
+      setResult(data);
+    } catch (e) {
+      setError(errMsg ? errMsg(e, 'Bug scan failed') : 'Bug scan failed');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -3111,29 +3282,13 @@ function BugFinderModule({ sharedAnalysis, sharedContent } = {}) {
             }`}
           />
           <button
-            onClick={async () => {
-              if (!code.trim()) return;
-              setLoading(true);
-              setError('');
-              setResult(null);
-              try {
-                const { data } = await api.post('/api/transform/code', { analysis_id: sharedAnalysis?.analysis_id });
-                setResult(data);
-              } catch (e) {
-                setError(errMsg ? errMsg(e, 'Failed') : 'Failed');
-              } finally {
-                setLoading(false);
-              }
-            }}
-            disabled={loading || !code.trim() || !sharedAnalysis?.analysis_id}
+            onClick={findAndFix}
+            disabled={loading || !code.trim()}
             className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 border border-indigo-400/40 hover:scale-105 active:scale-95 transition disabled:opacity-50"
           >
             {loading ? 'Analyzing...' : 'Find & Fix Bugs'}
           </button>
           {error && <p className="text-red-500 text-xs">{error}</p>}
-          {!sharedAnalysis?.analysis_id && (
-            <p className="text-amber-500 text-xs font-semibold">Tip: Run Code Analysis first to pass complete context to Bug Finder.</p>
-          )}
         </div>
 
         <div className={`lg:col-span-5 rounded-2xl border p-5 space-y-4 ${
@@ -3984,29 +4139,82 @@ function ProfileModule({ currentUser, setCurrentUser, updateUser }) {
 /* =====================================================================
    11. PDF/DOC UPLOAD & HISTORY MODULE (WITH BORDERED TABS)
    ===================================================================== */
-function HistoryWithUpload({ onNavigate }) {
+function HistoryWithUpload({ onNavigate, setSharedAnalysis, setSharedContent } = {}) {
   const { dark } = useTheme();
   const [historyTab, setHistoryTab] = useState('records'); // 'upload' | 'records'
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [batchProgress, setBatchProgress] = useState(null);
+  const [batchReport, setBatchReport] = useState(null);
 
-  const handleUpload = async (file) => {
-    setUploading(true);
+  const openWithAnalysis = async (item, target) => {
     setError('');
+    if (target === 'verification') {
+      if (setSharedAnalysis) {
+        setSharedAnalysis({ analysis_id: item.analysis_id, input_type: item.input_type });
+      }
+      onNavigate('verification');
+      return;
+    }
     try {
-      const form = new FormData();
-      form.append('file', file);
-      await api.post('/api/analyze/upload', form);
+      const { data } = await api.get(`/api/history/${item.analysis_id}`);
+      if (setSharedAnalysis) {
+        setSharedAnalysis({ analysis_id: item.analysis_id, input_type: item.input_type });
+      }
+      if (setSharedContent) setSharedContent(data.original_content || '');
+      onNavigate(target);
+    } catch (e) {
+      setError(errMsg ? errMsg(e, 'Could not open analysis') : 'Could not open analysis');
+    }
+  };
+
+  const handleUploadFiles = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const usable = (file) => {
+      const name = file?.name || '';
+      if (!name || name.startsWith('.') || name.startsWith('~$')) return false;
+      return TEXT_FILE_RE.test(name) || CODE_FILE_RE.test(name);
+    };
+    setError('');
+    setBatchReport(null);
+    const supported = files.filter(usable);
+    const skipped = files.length - supported.length;
+    if (!supported.length) {
+      setError('No supported files found. Choose a PDF, DOCX, TXT, MD, or source-code file.');
+      return;
+    }
+    const queue = supported.slice(0, 25);
+    const overflow = supported.length - queue.length;
+    setUploading(true);
+    setBatchProgress({ total: queue.length, done: 0, current: queue[0].name });
+    const succeeded = [];
+    const failed = [];
+    for (let i = 0; i < queue.length; i += 1) {
+      const file = queue[i];
+      setBatchProgress({ total: queue.length, done: i, current: file.name });
+      try {
+        const form = new FormData();
+        form.append('file', file);
+        await api.post('/api/analyze/upload', form);
+        succeeded.push(file.name);
+      } catch (e) {
+        failed.push({ name: file.name, error: errMsg(e, 'Upload failed') });
+      }
+      setBatchProgress({ total: queue.length, done: i + 1, current: file.name });
+    }
+    setBatchReport({ total: queue.length, succeeded, failed, skipped: skipped + overflow });
+    setBatchProgress(null);
+    setUploading(false);
+    if (succeeded.length > 0) {
       setHistoryTab('records');
       load(1);
-    } catch (e) {
-      setError(errMsg(e, 'File upload failed'));
-    } finally {
-      setUploading(false);
+    } else {
+      setError(`${failed.length} file(s) could not be analyzed. See details above.`);
     }
   };
 
@@ -4062,7 +4270,7 @@ function HistoryWithUpload({ onNavigate }) {
           }`}
         >
           <Clock className="w-3.5 h-3.5" />
-          Analysis History Records ({total})
+          Analysis History Records ({loading && total === 0 ? '…' : total})
         </motion.button>
         <motion.button
           whileTap={{ scale: 0.97 }}
@@ -4080,34 +4288,119 @@ function HistoryWithUpload({ onNavigate }) {
         </motion.button>
       </div>
 
+      {batchReport && (
+        <div className={`rounded-2xl border p-4 space-y-2 text-xs ${
+          dark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
+        }`}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className={`font-bold ${dark ? 'text-slate-200' : 'text-slate-800'}`}>
+                Batch upload complete: {batchReport.succeeded.length} of {batchReport.total} file(s) analyzed.
+              </p>
+              {batchReport.skipped > 0 && (
+                <p className="text-amber-500 font-medium">
+                  Skipped {batchReport.skipped} unsupported file(s). Supported formats: PDF, DOCX, TXT, MD, and common source-code files.
+                </p>
+              )}
+              {batchReport.failed.length > 0 && (
+                <ul className="space-y-1 text-red-500 font-medium">
+                  {batchReport.failed.map((f) => (
+                    <li key={f.name} className="break-words">• {f.name}: {f.error}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setBatchReport(null)}
+              className={`shrink-0 p-1 rounded-lg ${dark ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-100 text-slate-500'}`}
+              aria-label="Dismiss upload summary"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="grid lg:grid-cols-12 gap-6">
         {historyTab === 'upload' ? (
-          <div className={`lg:col-span-12 rounded-2xl border p-8 text-center space-y-4 ${
+          <div className={`lg:col-span-12 rounded-2xl border p-5 sm:p-8 text-center space-y-4 ${
             dark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
           }`}>
-            <div className={`border-2 border-dashed rounded-2xl p-10 space-y-3 ${
+            <div className={`border-2 border-dashed rounded-2xl p-6 sm:p-10 space-y-3 ${
               dark ? 'border-indigo-500/40 bg-[#0b101e]' : 'border-indigo-300 bg-indigo-50/50'
             }`}>
               <UploadCloud className="w-12 h-12 text-indigo-500 mx-auto" />
               <p className={`text-xs font-bold ${dark ? 'text-slate-200' : 'text-slate-800'}`}>
-                Upload files to analyze (PDF, DOCX, TXT)
+                Upload files or a folder to analyze (PDF, DOCX, TXT, MD, code)
               </p>
-              <label className={`inline-block px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold text-xs cursor-pointer shadow-md shadow-indigo-600/30 border border-indigo-400/40 hover:opacity-95 transition ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
-                {uploading ? 'Uploading & Analyzing...' : 'Choose Document File'}
-                <input
-                  type="file"
-                  className="hidden"
-                  accept=".txt,.md,.pdf,.docx"
-                  disabled={uploading}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleUpload(file);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <label className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold text-xs cursor-pointer shadow-md shadow-indigo-600/30 border border-indigo-400/40 hover:opacity-95 transition ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
+                  <UploadCloud className="w-4 h-4" />
+                  {uploading ? 'Uploading & Analyzing...' : 'Choose File(s)'}
+                  <input
+                    type="file"
+                    multiple
+                    className="sr-only"
+                    accept=".txt,.md,.pdf,.docx,.py,.java,.c,.h,.cpp,.cc,.cxx,.hpp,.js,.jsx,.ts,.tsx,.html,.htm,.css,.sql"
+                    disabled={uploading}
+                    onChange={(e) => {
+                      handleUploadFiles(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <label className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border font-bold text-xs cursor-pointer transition ${
+                  uploading ? 'opacity-60 pointer-events-none' : ''
+                } ${
+                  dark
+                    ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
+                    : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+                }`}>
+                  <FolderOpen className="w-4 h-4 text-indigo-500" />
+                  Choose Folder
+                  <input
+                    type="file"
+                    multiple
+                    className="sr-only"
+                    accept=".txt,.md,.pdf,.docx,.py,.java,.c,.h,.cpp,.cc,.cxx,.hpp,.js,.jsx,.ts,.tsx,.html,.htm,.css,.sql"
+                    disabled={uploading}
+                    ref={(el) => {
+                      if (el) {
+                        el.setAttribute('webkitdirectory', '');
+                        el.setAttribute('directory', '');
+                      }
+                    }}
+                    onChange={(e) => {
+                      handleUploadFiles(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+              {uploading && batchProgress && (
+                <div className="space-y-1.5 max-w-md mx-auto">
+                  <p className="text-[11px] font-semibold text-indigo-500">
+                    Analyzing {Math.min(batchProgress.done + 1, batchProgress.total)} of {batchProgress.total}:{' '}
+                    <span className={`inline-block max-w-[220px] truncate align-bottom ${dark ? 'text-slate-200' : 'text-slate-700'}`}>
+                      {batchProgress.current}
+                    </span>
+                  </p>
+                  <div className={`h-1.5 rounded-full overflow-hidden ${dark ? 'bg-slate-800' : 'bg-indigo-100'}`}>
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all"
+                      style={{ width: `${Math.round((batchProgress.done / batchProgress.total) * 100) || 0}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               {error && <p className="text-red-500 text-xs font-semibold">{error}</p>}
-              <p className="text-[10px] text-slate-500 pt-2">Direct extraction with PyMuPDF and python-docx · Max 5 MB</p>
+              <p className="text-[10px] text-slate-500 pt-2">
+                Select up to 25 files at once · Direct extraction with PyMuPDF and python-docx · Max 5 MB per file
+              </p>
+              <p className="text-[10px] text-slate-500">
+                On phones, use Choose File(s) to pick multiple files from a folder. On desktop, Choose Folder analyzes the whole folder.
+              </p>
             </div>
             <button
               onClick={() => onNavigate('text-analysis')}
@@ -4123,7 +4416,7 @@ function HistoryWithUpload({ onNavigate }) {
             dark ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
           }`}>
             <div className="flex justify-between items-center border-b pb-3" style={{ borderColor: dark ? 'rgba(51, 65, 85, 0.5)' : '#e2e8f0' }}>
-              <h3 className={`text-sm font-bold ${dark ? 'text-white' : 'text-slate-900'}`}>Stored Records ({total})</h3>
+              <h3 className={`text-sm font-bold ${dark ? 'text-white' : 'text-slate-900'}`}>Stored Records ({loading && total === 0 ? '…' : total})</h3>
               <button onClick={() => load(page)} className="text-xs text-indigo-500 font-bold hover:underline">
                 Refresh
               </button>
@@ -4132,6 +4425,14 @@ function HistoryWithUpload({ onNavigate }) {
             {error && <p className="text-red-500 text-xs font-semibold">{error}</p>}
 
             <div className="space-y-2.5 max-h-[500px] overflow-auto">
+              {loading && items.length === 0 && (
+                <div className={`flex items-center justify-center gap-2 text-xs font-semibold py-6 ${
+                  dark ? 'text-slate-400' : 'text-slate-500'
+                }`}>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+                  Loading history...
+                </div>
+              )}
               {items.map((a) => (
                 <div key={a.analysis_id} className={`p-3.5 rounded-xl border text-xs space-y-1.5 transition ${
                   dark ? 'bg-[#0b101e] border-slate-800' : 'bg-slate-50 border-slate-200'
@@ -4148,8 +4449,8 @@ function HistoryWithUpload({ onNavigate }) {
                   <p className="text-slate-500">Quality: <b>{a.quality_score ?? '—'}</b> · AI Likelihood: <b>{a.ai_likelihood ?? '—'}%</b></p>
                   <div className="flex gap-3 flex-wrap pt-1 font-semibold">
                     <button onClick={() => window.location.href = `/report/${a.analysis_id}`} className="text-indigo-500 hover:underline">Full Report</button>
-                    <button onClick={() => onNavigate('verification')} className="text-emerald-500 hover:underline">Verify</button>
-                    <button onClick={() => onNavigate('rewriter')} className="text-purple-500 hover:underline">Rewrite</button>
+                    <button onClick={() => openWithAnalysis(a, 'verification')} className="text-emerald-500 hover:underline">Verify</button>
+                    <button onClick={() => openWithAnalysis(a, 'rewriter')} className="text-purple-500 hover:underline">Rewrite</button>
                     <button onClick={() => remove(a.analysis_id)} className="text-red-500 hover:underline">Delete</button>
                   </div>
                 </div>

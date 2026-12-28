@@ -246,6 +246,44 @@ def test_history_and_report(client, user_token):
         assert r3.status_code == 200
 
 
+def test_dashboard_summary(client, user_token):
+    token, _ = user_token
+    h = auth_headers(token)
+    r = client.get("/api/history/summary", headers=h)
+    assert r.status_code == 200
+    assert r.json() == {
+        "total_analyses": 0,
+        "rewrites_done": 0,
+        "bugs_found": 0,
+        "verification_tests": 0,
+        "recent": [],
+    }
+
+    a = client.post(
+        "/api/analyze/text",
+        json={"content": "In order to facilitate understanding, utilize clear examples."},
+        headers=h,
+    )
+    assert a.status_code == 200
+    aid = a.json()["analysis_id"]
+    assert client.post(
+        "/api/transform/text", json={"analysis_id": aid}, headers=h
+    ).status_code == 200
+    assert client.post(
+        "/api/verify/generate",
+        json={"analysis_id": aid, "num_questions": 3},
+        headers=h,
+    ).status_code == 200
+
+    summary = client.get("/api/history/summary", headers=h).json()
+    assert summary["total_analyses"] == 1
+    assert summary["rewrites_done"] == 1
+    assert summary["verification_tests"] == 1
+    assert summary["bugs_found"] == len(a.json()["issues"])
+    assert summary["recent"][0]["analysis_id"] == aid
+    assert summary["recent"][0]["input_type"] == "text"
+
+
 def test_cross_user_isolation(client):
     import time
     e1 = f"a{int(time.time() * 1000)}@example.com"
@@ -318,6 +356,55 @@ def test_file_upload(client, user_token):
     assert r.json()["language"] == "python"
 
 
+def test_pdf_and_docx_upload_extraction(client, user_token):
+    import io
+
+    import fitz
+    from docx import Document
+
+    token, _ = user_token
+    h = auth_headers(token)
+    sample = "Photosynthesis converts light energy into chemical energy and oxygen."
+
+    pdf = fitz.open()
+    page = pdf.new_page()
+    page.insert_text((72, 72), sample)
+    pdf_bytes = pdf.tobytes()
+    pdf.close()
+    r = client.post(
+        "/api/analyze/upload",
+        files={"file": ("notes.pdf", pdf_bytes, "application/pdf")},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["input_type"] == "text"
+    assert r.json()["file_name"] == "notes.pdf"
+    pdf_detail = client.get(f"/api/history/{r.json()['analysis_id']}", headers=h)
+    assert pdf_detail.status_code == 200, pdf_detail.text
+    assert "Photosynthesis" in pdf_detail.json()["original_content"]
+
+    doc = Document()
+    doc.add_paragraph(sample)
+    docx_buf = io.BytesIO()
+    doc.save(docx_buf)
+    r = client.post(
+        "/api/analyze/upload",
+        files={
+            "file": (
+                "notes.docx",
+                docx_buf.getvalue(),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["input_type"] == "text"
+    docx_detail = client.get(f"/api/history/{r.json()['analysis_id']}", headers=h)
+    assert docx_detail.status_code == 200, docx_detail.text
+    assert "Photosynthesis" in docx_detail.json()["original_content"]
+
+
 def test_content_type_detection_and_mismatch(client, user_token):
     token, _ = user_token
     h = auth_headers(token)
@@ -385,6 +472,49 @@ def test_profile_security_and_activity(client, user_token):
     actions = {item["action"] for item in r.json()["items"]}
     assert "profile_updated" in actions
     assert "password_changed" in actions
+
+
+def test_forgot_password_otp_fallback(client, user_token, monkeypatch):
+    import time
+
+    _, email = user_token
+    # Force the no-SMTP / failed-delivery path and verify the on-screen fallback.
+    monkeypatch.setattr(
+        "app.services.password_reset.send_otp_email", lambda to, otp: False
+    )
+    r = client.post("/api/auth/forgot-password", json={"email": email})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["delivery"] == "onscreen"
+    assert body["otp"] and len(body["otp"]) == 6
+
+    bad = client.post(
+        "/api/auth/verify-otp", json={"email": email, "otp": "000000"}
+    )
+    assert bad.status_code == 400
+
+    ok = client.post(
+        "/api/auth/verify-otp", json={"email": email, "otp": body["otp"]}
+    )
+    assert ok.status_code == 200, ok.text
+    reset_token = ok.json()["reset_token"]
+
+    new_password = f"Reset@{int(time.time() * 1000) % 100000}"
+    reset = client.post(
+        "/api/auth/reset-password",
+        json={"reset_token": reset_token, "new_password": new_password},
+    )
+    assert reset.status_code == 200, reset.text
+    assert client.post(
+        "/api/auth/login", json={"email": email, "password": new_password}
+    ).status_code == 200
+
+    # Unknown email keeps the generic response and never exposes a code.
+    unknown = client.post(
+        "/api/auth/forgot-password", json={"email": "nobody@example.com"}
+    )
+    assert unknown.status_code == 200
+    assert "otp" not in unknown.json() or unknown.json().get("otp") is None
 
 
 def test_admin_dashboard_endpoints(client, db, user_token):

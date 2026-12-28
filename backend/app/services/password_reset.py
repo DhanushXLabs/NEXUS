@@ -22,8 +22,12 @@ def _hash(otp: str) -> str:
     return hashlib.sha256(otp.encode()).hexdigest()
 
 
-def create_otp(db, email: str) -> str:
-    """Generate, store (hashed) and send an OTP. Returns the plain OTP."""
+def create_otp(db, email: str) -> tuple[str, bool]:
+    """Generate, store (hashed) and send an OTP.
+
+    Returns (plain_otp, delivered). When email delivery is unavailable the
+    caller can display the code on-screen (used by the demo/local setup).
+    """
     otp = f"{secrets.randbelow(900000) + 100000:06d}"
     now = datetime.now(timezone.utc)
     db.password_resets.delete_many({"email": email, "used": True})
@@ -36,13 +40,16 @@ def create_otp(db, email: str) -> str:
         "created_at": now,
         "expires_at": now + timedelta(minutes=OTP_TTL_MINUTES),
     })
+    delivered = False
     try:
-        emailed = send_otp_email(email, otp)
+        delivered = bool(send_otp_email(email, otp))
     except Exception as exc:
         logger.warning("Email send failed for %s: %s", email, exc)
         print(f"[DEV] OTP for {email}: {otp} (email failed: {exc})")
-        emailed = False
-    return otp
+        delivered = False
+    if not delivered:
+        logger.warning("OTP delivery unavailable for %s; returning on-screen fallback", email)
+    return otp, delivered
 
 
 def verify_otp(db, email: str, otp: str) -> bool:
