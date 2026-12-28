@@ -25,9 +25,20 @@ def content_words(sentence: str) -> list[str]:
 def generate_text_questions(content: str, keywords_meta: list[dict],
                             n: int = 5, seed: str = "") -> list[dict]:
     rng = _rng(seed or content[:64])
-    sentences = [s for s in split_sentences(content)
+    all_sentences = split_sentences(content)
+    sentences = [s for s in all_sentences
                  if len(WORD_RE.findall(s)) >= 8]
-    pool = [k["word"] for k in (keywords_meta or [])]
+    if not sentences:
+        # Short material: accept shorter sentences so verification still works.
+        sentences = [s for s in all_sentences
+                     if len(WORD_RE.findall(s)) >= 3]
+    if not sentences:
+        sentences = all_sentences
+    pool: list[str] = []
+    for item in (keywords_meta or []):
+        word = item.get("word") if isinstance(item, dict) else str(item)
+        if word and word not in pool:
+            pool.append(word)
     if len(pool) < 3:
         extra = content_words(content)
         for w in extra:
