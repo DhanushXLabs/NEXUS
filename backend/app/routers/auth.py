@@ -215,16 +215,15 @@ def forgot_password(payload: ForgotRequest):
     if not db.users.find_one({"email": email}):
         # Generic response for unknown emails (no user enumeration).
         return {"message": "If an account exists for this email, a reset code was sent."}
-    otp, delivered = create_otp(db, email)
-    if delivered:
-        return {
-            "message": "Reset code sent to your email. It expires in 10 minutes.",
-            "delivery": "email",
-        }
+    _, delivered = create_otp(db, email)
+    if not delivered:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="We couldn't send the reset code right now. Please try again shortly.",
+        )
     return {
-        "message": "Email delivery is unavailable right now. Use the verification code shown below.",
-        "delivery": "onscreen",
-        "otp": otp,
+        "message": "Reset code sent to your email. It expires in 10 minutes.",
+        "delivery": "email",
     }
 
 

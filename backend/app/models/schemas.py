@@ -46,9 +46,7 @@ class MessageResponse(BaseModel):
 
 
 class ForgotPasswordResponse(MessageResponse):
-    # Present only when email delivery is unavailable, so the flow still works
-    # for local/demo deployments without SMTP configured.
-    otp: str | None = None
+    # Reset codes are only delivered by email and are never returned in the API.
     delivery: str | None = None
 
 

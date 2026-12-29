@@ -23,15 +23,15 @@ def _hash(otp: str) -> str:
 
 
 def create_otp(db, email: str) -> tuple[str, bool]:
-    """Generate, store (hashed) and send an OTP.
+    """Generate, store (hashed) and email an OTP.
 
-    Returns (plain_otp, delivered). When email delivery is unavailable the
-    caller can display the code on-screen (used by the demo/local setup).
+    Returns ``(plain_otp, delivered)``. The plain code is never logged or
+    returned to API clients; if email delivery fails the stored code is removed.
     """
     otp = f"{secrets.randbelow(900000) + 100000:06d}"
     now = datetime.now(timezone.utc)
     db.password_resets.delete_many({"email": email, "used": True})
-    db.password_resets.insert_one({
+    inserted = db.password_resets.insert_one({
         "email": email,
         "otp_hash": _hash(otp),
         "attempts": 0,
@@ -42,13 +42,13 @@ def create_otp(db, email: str) -> tuple[str, bool]:
     })
     delivered = False
     try:
-        delivered = bool(send_otp_email(email, otp))
+        delivered = bool(send_otp_email(email, otp, db=db))
     except Exception as exc:
-        logger.warning("Email send failed for %s: %s", email, exc)
-        print(f"[DEV] OTP for {email}: {otp} (email failed: {exc})")
+        logger.warning("Email send failed for %s: %s: %s", email, type(exc).__name__, exc)
         delivered = False
     if not delivered:
-        logger.warning("OTP delivery unavailable for %s; returning on-screen fallback", email)
+        db.password_resets.delete_one({"_id": inserted.inserted_id})
+        logger.warning("OTP email delivery failed for %s", email)
     return otp, delivered
 
 

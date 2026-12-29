@@ -777,25 +777,17 @@ function ForgotPasswordPanel({ initialEmail = '', onBack }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [onScreenOtp, setOnScreenOtp] = useState('');
 
   const requestOtp = async (e) => {
     e.preventDefault();
     setError('');
     setMessage('');
-    setOnScreenOtp('');
     setLoading(true);
     try {
       const { data } = await api.post('/api/auth/forgot-password', {
         email: email.trim(),
       });
-      if (data.otp) {
-        setOnScreenOtp(data.otp);
-        setOtp(data.otp);
-        setMessage('');
-      } else {
-        setMessage(data.message || 'If an account exists, a reset code was sent.');
-      }
+      setMessage(data.message || 'If an account exists, a reset code was sent.');
       setStep('otp');
     } catch (err) {
       setError(errMsg(err, 'Could not send the reset code.'));
@@ -901,26 +893,13 @@ function ForgotPasswordPanel({ initialEmail = '', onBack }) {
             {loading ? 'Sending code...' : 'Send reset code'}
           </button>
           <p className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'} leading-relaxed`}>
-            A 6-digit code will be emailed to you. If email delivery is unavailable, the code is shown on screen instead. It expires in 10 minutes.
+            A 6-digit code will be emailed to your registered email address. It expires in 10 minutes.
           </p>
         </form>
       )}
 
       {step === 'otp' && (
         <form onSubmit={submitOtp} className="space-y-4">
-          {onScreenOtp && (
-            <div className={`p-4 rounded-xl border text-center space-y-1 ${
-              dark ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-50 border-amber-300'
-            }`}>
-              <p className={`text-[11px] font-semibold ${dark ? 'text-amber-300' : 'text-amber-800'}`}>
-                Email delivery is unavailable — use this verification code:
-              </p>
-              <p className={`text-2xl font-black tracking-[0.35em] font-mono ${dark ? 'text-white' : 'text-slate-900'}`}>
-                {onScreenOtp}
-              </p>
-              <p className="text-[10px] text-slate-500">Already filled in below. It expires in 10 minutes.</p>
-            </div>
-          )}
           <div>
             <label className={`block text-xs font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`}>
               Verification code
@@ -946,7 +925,7 @@ function ForgotPasswordPanel({ initialEmail = '', onBack }) {
           </button>
           <button
             type="button"
-            onClick={() => { setStep('email'); setMessage(''); setError(''); setOtp(''); setOnScreenOtp(''); }}
+            onClick={() => { setStep('email'); setMessage(''); setError(''); setOtp(''); }}
             className={`w-full text-xs font-semibold ${dark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'}`}
           >
             Use a different email

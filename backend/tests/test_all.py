@@ -474,19 +474,26 @@ def test_profile_security_and_activity(client, user_token):
     assert "password_changed" in actions
 
 
-def test_forgot_password_otp_fallback(client, user_token, monkeypatch):
+def test_forgot_password_email_otp_flow(client, user_token, monkeypatch):
     import time
 
     _, email = user_token
-    # Force the no-SMTP / failed-delivery path and verify the on-screen fallback.
-    monkeypatch.setattr(
-        "app.services.password_reset.send_otp_email", lambda to, otp: False
-    )
+    sent = {}
+
+    def fake_send(to, otp, db=None):
+        sent["to"] = to
+        sent["otp"] = otp
+        return True
+
+    monkeypatch.setattr("app.services.password_reset.send_otp_email", fake_send)
     r = client.post("/api/auth/forgot-password", json={"email": email})
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["delivery"] == "onscreen"
-    assert body["otp"] and len(body["otp"]) == 6
+    assert body["delivery"] == "email"
+    assert "otp" not in body
+    assert sent["to"] == email
+    assert len(sent["otp"]) == 6
+    assert sent["otp"] not in r.text
 
     bad = client.post(
         "/api/auth/verify-otp", json={"email": email, "otp": "000000"}
@@ -494,7 +501,7 @@ def test_forgot_password_otp_fallback(client, user_token, monkeypatch):
     assert bad.status_code == 400
 
     ok = client.post(
-        "/api/auth/verify-otp", json={"email": email, "otp": body["otp"]}
+        "/api/auth/verify-otp", json={"email": email, "otp": sent["otp"]}
     )
     assert ok.status_code == 200, ok.text
     reset_token = ok.json()["reset_token"]
@@ -514,7 +521,32 @@ def test_forgot_password_otp_fallback(client, user_token, monkeypatch):
         "/api/auth/forgot-password", json={"email": "nobody@example.com"}
     )
     assert unknown.status_code == 200
-    assert "otp" not in unknown.json() or unknown.json().get("otp") is None
+    assert "otp" not in unknown.json()
+
+
+def test_forgot_password_email_failure_returns_503_without_otp(
+    client, db, user_token, monkeypatch
+):
+    _, email = user_token
+    monkeypatch.setattr(
+        "app.services.password_reset.send_otp_email",
+        lambda to, otp, db=None: False,
+    )
+    r = client.post("/api/auth/forgot-password", json={"email": email})
+    assert r.status_code == 503, r.text
+    assert set(r.json()) == {"detail"}
+    assert "otp" not in r.text.lower()
+    assert not any(ch.isdigit() for ch in r.text)
+    assert db.password_resets.find_one({"email": email, "used": False}) is None
+
+
+def test_smtp_password_encryption_roundtrip():
+    from app.services.emailer import decrypt_smtp_password, encrypt_smtp_password
+
+    secret = "abcd efgh ijkl mnop"
+    token = encrypt_smtp_password(secret)
+    assert token != secret
+    assert decrypt_smtp_password(token) == secret
 
 
 def test_admin_dashboard_endpoints(client, db, user_token):

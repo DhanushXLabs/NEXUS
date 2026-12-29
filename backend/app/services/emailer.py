@@ -1,35 +1,194 @@
-"""Email sending (stdlib smtplib). Falls back to console logging when
-SMTP is not configured, so the OTP flow stays testable offline."""
+"""Email delivery for password-reset OTPs (stdlib smtplib).
 
+SMTP settings are read from environment variables first. If those are not
+configured (or delivery fails), the backend can also use an encrypted SMTP
+configuration stored in MongoDB's ``app_settings`` collection. This lets a
+deployment send real email without committing secret values to the repo.
+"""
+
+import base64
+import hashlib
 import logging
 import smtplib
+from dataclasses import dataclass
 from email.message import EmailMessage
+from urllib.parse import unquote, urlsplit
+
+from cryptography.fernet import Fernet, InvalidToken
+from pymongo.errors import PyMongoError
 
 from app.core.config import settings
+from app.db.database import get_db
 
 logger = logging.getLogger(__name__)
 
-
-def is_configured() -> bool:
-    return bool(settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD)
+_SETTINGS_ID = "smtp"
 
 
-def send_otp_email(to_email: str, otp: str) -> bool:
-    """Return True if actually emailed, False if only console-logged."""
-    if not is_configured():
-        logger.warning("SMTP not configured; OTP for %s: %s", to_email, otp)
-        print(f"[DEV] OTP for {to_email}: {otp}")
-        return False
+@dataclass(frozen=True)
+class SMTPConfig:
+    host: str
+    port: int
+    username: str
+    password: str
+    from_email: str
+    source: str
+
+
+def _fernet_for(secret: str) -> Fernet:
+    digest = hashlib.sha256(("nexus-smtp-config-v1:" + secret).encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def _project_secrets() -> dict[str, str]:
+    """Secrets that local and deployed backends normally share.
+
+    Encrypting with each lets a deployment decrypt the stored SMTP config even
+    if, for example, its MongoDB connection string differs slightly.
+    """
+    parsed = urlsplit(settings.MONGODB_URI)
+    candidates = {
+        "mongo": unquote(parsed.password or settings.MONGODB_URI),
+        "mongodb_uri": settings.MONGODB_URI,
+        "gemini": settings.GEMINI_API_KEY,
+        "openai": settings.OPENAI_API_KEY,
+    }
+    return {name: value for name, value in candidates.items() if value}
+
+
+def encrypt_smtp_password(password: str) -> dict[str, str]:
+    plaintext = password.encode("utf-8")
+    return {
+        name: _fernet_for(secret).encrypt(plaintext).decode("ascii")
+        for name, secret in _project_secrets().items()
+    }
+
+
+def decrypt_smtp_password(token: str | dict[str, str]) -> str:
+    if isinstance(token, str):
+        token = {"mongodb_uri": token}
+    secrets = _project_secrets()
+    for name, encrypted in token.items():
+        secret = secrets.get(name)
+        if not secret or not isinstance(encrypted, str):
+            continue
+        try:
+            return _fernet_for(secret).decrypt(encrypted.encode("ascii")).decode("utf-8")
+        except InvalidToken:
+            continue
+    raise InvalidToken()
+
+
+def _env_config() -> SMTPConfig | None:
+    if not (settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD):
+        return None
+    return SMTPConfig(
+        host=settings.SMTP_HOST,
+        port=int(settings.SMTP_PORT or 587),
+        username=settings.SMTP_USER,
+        password=settings.SMTP_PASSWORD,
+        from_email=settings.SMTP_FROM or settings.SMTP_USER,
+        source="environment",
+    )
+
+
+def _db_config(db=None) -> SMTPConfig | None:
+    try:
+        collection = (db if db is not None else get_db()).app_settings
+        doc = collection.find_one({"_id": _SETTINGS_ID})
+    except (PyMongoError, AttributeError) as exc:
+        logger.warning("Could not read SMTP settings from database: %s", exc)
+        return None
+    if not doc:
+        return None
+    try:
+        host = (doc.get("host") or "").strip()
+        username = (doc.get("username") or "").strip()
+        encrypted = doc.get("password_enc") or ""
+        if not (host and username and encrypted):
+            return None
+        password = decrypt_smtp_password(encrypted)
+        return SMTPConfig(
+            host=host,
+            port=int(doc.get("port") or 587),
+            username=username,
+            password=password,
+            from_email=(doc.get("from_email") or username).strip(),
+            source="database",
+        )
+    except (InvalidToken, ValueError, TypeError) as exc:
+        logger.warning("Stored SMTP settings could not be decrypted: %s", exc)
+        return None
+
+
+def _candidate_configs(db=None) -> list[SMTPConfig]:
+    configs: list[SMTPConfig] = []
+    env_cfg = _env_config()
+    if env_cfg:
+        configs.append(env_cfg)
+    db_cfg = _db_config(db)
+    if db_cfg and not any(
+        c.host == db_cfg.host
+        and c.port == db_cfg.port
+        and c.username == db_cfg.username
+        and c.password == db_cfg.password
+        for c in configs
+    ):
+        configs.append(db_cfg)
+    return configs
+
+
+def is_configured(db=None) -> bool:
+    return bool(_candidate_configs(db))
+
+
+def _send_with_config(config: SMTPConfig, to_email: str, otp: str) -> None:
     msg = EmailMessage()
-    msg["Subject"] = "Your password reset code"
-    msg["From"] = settings.SMTP_FROM or settings.SMTP_USER
+    msg["Subject"] = "Your Nexus password reset code"
+    msg["From"] = config.from_email
     msg["To"] = to_email
     msg.set_content(
-        f"Your password reset code is: {otp}\n\n"
-        "It expires in 10 minutes. If you did not request this, ignore this email."
+        f"Your Nexus password reset code is: {otp}\n\n"
+        "It expires in 10 minutes. If you did not request this, "
+        "you can safely ignore this email."
     )
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as s:
-        s.starttls()
-        s.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
-        s.send_message(msg)
-    return True
+    if config.port == 465:
+        with smtplib.SMTP_SSL(config.host, config.port, timeout=20) as server:
+            server.login(config.username, config.password)
+            server.send_message(msg)
+        return
+    with smtplib.SMTP(config.host, config.port, timeout=20) as server:
+        server.ehlo()
+        server.starttls()
+        server.ehlo()
+        server.login(config.username, config.password)
+        server.send_message(msg)
+
+
+def send_otp_email(to_email: str, otp: str, db=None) -> bool:
+    """Return True only when the email was actually accepted for delivery."""
+    configs = _candidate_configs(db)
+    if not configs:
+        logger.warning(
+            "SMTP is not configured; cannot send password reset email to %s",
+            to_email,
+        )
+        return False
+    for config in configs:
+        try:
+            _send_with_config(config, to_email, otp)
+            logger.info(
+                "Password reset email sent to %s via %s SMTP settings",
+                to_email,
+                config.source,
+            )
+            return True
+        except Exception as exc:
+            logger.warning(
+                "SMTP delivery failed via %s settings for %s: %s: %s",
+                config.source,
+                to_email,
+                type(exc).__name__,
+                exc,
+            )
+    return False
