@@ -8,12 +8,14 @@ deployment send real email without committing secret values to the repo.
 
 import base64
 import hashlib
+import hmac
 import logging
 import smtplib
 from dataclasses import dataclass
 from email.message import EmailMessage
 from urllib.parse import unquote, urlsplit
 
+import requests
 from cryptography.fernet import Fernet, InvalidToken
 from pymongo.errors import PyMongoError
 
@@ -47,6 +49,7 @@ class SMTPConfig:
     password: str
     from_email: str
     source: str
+    relay_url: str = ""
 
 
 def _fernet_for(secret: str) -> Fernet:
@@ -103,6 +106,7 @@ def _env_config() -> SMTPConfig | None:
         password=settings.SMTP_PASSWORD,
         from_email=settings.SMTP_FROM or settings.SMTP_USER,
         source="environment",
+        relay_url=settings.SMTP_RELAY_URL.strip().rstrip("/"),
     )
 
 
@@ -134,6 +138,7 @@ def _db_config(db=None) -> SMTPConfig | None:
             password=password,
             from_email=(doc.get("from_email") or username).strip(),
             source="database",
+            relay_url=(doc.get("relay_url") or "").strip().rstrip("/"),
         )
     except (InvalidToken, ValueError, TypeError) as exc:
         _last_config_error = f"database: {type(exc).__name__}"
@@ -152,6 +157,7 @@ def _candidate_configs(db=None) -> list[SMTPConfig]:
         and c.port == db_cfg.port
         and c.username == db_cfg.username
         and c.password == db_cfg.password
+        and c.relay_url == db_cfg.relay_url
         for c in configs
     ):
         configs.append(db_cfg)
@@ -185,6 +191,64 @@ def _send_with_config(config: SMTPConfig, to_email: str, otp: str) -> None:
         server.send_message(msg)
 
 
+def _relay_signature(config: SMTPConfig, to_email: str, otp: str) -> str:
+    canonical = "\n".join([
+        "v1",
+        to_email,
+        otp,
+        config.host,
+        str(config.port),
+        config.username,
+        config.from_email,
+    ])
+    return hmac.new(
+        config.password.encode("utf-8"),
+        canonical.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _send_via_relay(config: SMTPConfig, to_email: str, otp: str) -> None:
+    if not config.relay_url:
+        raise RuntimeError("No email relay configured")
+    payload = {
+        "to": to_email,
+        "otp": otp,
+        "smtp": {
+            "host": config.host,
+            "port": config.port,
+            "user": config.username,
+            "pass": config.password,
+            "from": config.from_email,
+        },
+        "sig": _relay_signature(config, to_email, otp),
+    }
+    response = requests.post(
+        config.relay_url,
+        json=payload,
+        timeout=20,
+        headers={"User-Agent": "Nexus-Backend/1.0"},
+    )
+    response.raise_for_status()
+    if not response.json().get("ok"):
+        raise RuntimeError("Email relay rejected the request")
+
+
+def _record_failure(source: str, exc: Exception) -> None:
+    _last_failure.clear()
+    _last_failure.update(
+        source=source,
+        error_type=type(exc).__name__,
+        error=str(exc)[:200],
+    )
+    logger.warning(
+        "Email delivery failed via %s settings: %s: %s",
+        source,
+        type(exc).__name__,
+        exc,
+    )
+
+
 def send_otp_email(to_email: str, otp: str, db=None) -> bool:
     """Return True only when the email was actually accepted for delivery."""
     configs = _candidate_configs(db)
@@ -194,6 +258,20 @@ def send_otp_email(to_email: str, otp: str, db=None) -> bool:
             to_email,
         )
         return False
+
+    relay_configs = [config for config in configs if config.relay_url]
+    # Prefer the HTTPS relay when configured, because free hosts may block SMTP.
+    for config in relay_configs:
+        try:
+            _send_via_relay(config, to_email, otp)
+            logger.info(
+                "Password reset email sent to %s via HTTPS relay (%s config)",
+                to_email,
+                config.source,
+            )
+            return True
+        except Exception as exc:
+            _record_failure(f"{config.source}-relay", exc)
     for config in configs:
         try:
             _send_with_config(config, to_email, otp)
@@ -204,17 +282,5 @@ def send_otp_email(to_email: str, otp: str, db=None) -> bool:
             )
             return True
         except Exception as exc:
-            _last_failure.clear()
-            _last_failure.update(
-                source=config.source,
-                error_type=type(exc).__name__,
-                error=str(exc)[:200],
-            )
-            logger.warning(
-                "SMTP delivery failed via %s settings for %s: %s: %s",
-                config.source,
-                to_email,
-                type(exc).__name__,
-                exc,
-            )
+            _record_failure(f"{config.source}-smtp", exc)
     return False

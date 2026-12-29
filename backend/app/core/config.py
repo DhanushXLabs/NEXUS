@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = ""
+    # Optional HTTPS relay for hosts that block outbound SMTP (e.g. Render free).
+    SMTP_RELAY_URL: str = ""
 
     # Experimental target from synopsis section 16. Not a detector guarantee.
     AI_LIKELIHOOD_TARGET: int = 30
