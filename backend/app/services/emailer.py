@@ -25,20 +25,6 @@ from app.db.database import get_db
 logger = logging.getLogger(__name__)
 
 _SETTINGS_ID = "smtp"
-_last_failure: dict[str, str] = {}
-_last_config_error: str | None = None
-
-
-def email_diagnostics() -> dict:
-    """Non-secret status used to diagnose mail delivery on a deployment."""
-    env_cfg = _env_config()
-    db_cfg = _db_config()
-    return {
-        "environment_configured": env_cfg is not None,
-        "database_configured": db_cfg is not None,
-        "config_error": _last_config_error,
-        "last_failure": dict(_last_failure),
-    }
 
 
 @dataclass(frozen=True)
@@ -111,26 +97,21 @@ def _env_config() -> SMTPConfig | None:
 
 
 def _db_config(db=None) -> SMTPConfig | None:
-    global _last_config_error
     try:
         collection = (db if db is not None else get_db()).app_settings
         doc = collection.find_one({"_id": _SETTINGS_ID})
     except (PyMongoError, AttributeError) as exc:
-        _last_config_error = f"database: {type(exc).__name__}"
         logger.warning("Could not read SMTP settings from database: %s", exc)
         return None
     if not doc:
-        _last_config_error = "database: missing_document"
         return None
     try:
         host = (doc.get("host") or "").strip()
         username = (doc.get("username") or "").strip()
         encrypted = doc.get("password_enc") or ""
         if not (host and username and encrypted):
-            _last_config_error = "database: incomplete_document"
             return None
         password = decrypt_smtp_password(encrypted)
-        _last_config_error = None
         return SMTPConfig(
             host=host,
             port=int(doc.get("port") or 587),
@@ -141,7 +122,6 @@ def _db_config(db=None) -> SMTPConfig | None:
             relay_url=(doc.get("relay_url") or "").strip().rstrip("/"),
         )
     except (InvalidToken, ValueError, TypeError) as exc:
-        _last_config_error = f"database: {type(exc).__name__}"
         logger.warning("Stored SMTP settings could not be decrypted: %s", exc)
         return None
 
@@ -235,12 +215,6 @@ def _send_via_relay(config: SMTPConfig, to_email: str, otp: str) -> None:
 
 
 def _record_failure(source: str, exc: Exception) -> None:
-    _last_failure.clear()
-    _last_failure.update(
-        source=source,
-        error_type=type(exc).__name__,
-        error=str(exc)[:200],
-    )
     logger.warning(
         "Email delivery failed via %s settings: %s: %s",
         source,

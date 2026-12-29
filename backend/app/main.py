@@ -73,13 +73,10 @@ app.include_router(admin.router)
 
 @app.get("/api/health")
 def health():
-    from app.services.emailer import email_diagnostics
-
     return {
         "status": "ok",
         "database": "connected" if check_connection() else "disconnected",
         "app": settings.APP_NAME,
-        "email": email_diagnostics(),
     }
 
 
