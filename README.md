@@ -65,6 +65,16 @@ Document uploads: `.txt`, `.md`, `.pdf`, `.docx` (up to 5 MB per file).
 
 ---
 
+## Screenshots
+
+| Dashboard | Text Analysis |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Text Analysis](docs/screenshots/text-analysis.png) |
+| **Code Analysis** | **Knowledge Rewriter** |
+| ![Code Analysis](docs/screenshots/code-analysis.png) | ![Knowledge Rewriter](docs/screenshots/knowledge-rewriter.png) |
+
+---
+
 ## Architecture
 
 ```mermaid
