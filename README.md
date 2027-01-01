@@ -276,7 +276,7 @@ npm run build
 
 ## Author
 
-**Dhanush** — Full-Stack Developer
+**Dhanush** — Final-Year BCA Student | Aspiring Software Developer
 
 - GitHub: [@DhanushXLabs](https://github.com/DhanushXLabs)
 - Live App: [nexus-six-swart.vercel.app](https://nexus-six-swart.vercel.app)
